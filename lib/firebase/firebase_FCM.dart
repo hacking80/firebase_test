@@ -12,7 +12,7 @@ import 'package:firebase_test/firebase_options.dart';
 
 
 
-
+// 여기에 주석을 추가 합니다.
 Future<void> main() async {
   // 1. 릴리즈 모드에서는 모든 로그를 출력하지 않도록 설정
   // ReleaseMode 즉 프로로뎍션 환경이면 true
