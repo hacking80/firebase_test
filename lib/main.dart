@@ -6,7 +6,21 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+// 1. 안드로이드 알림 채널 객체 생성 (중요도: High)
+const AndroidNotificationChannel channel = AndroidNotificationChannel(
+  'high_importance_channel', // AndroidManifest.xml의 default_notification_channel_id와 일치해야 함
+  '고중요 알림', // 사용자 설정 화면에 보일 채널 이름
+  description: '화면 상단에 팝업으로 노출되는 알림입니다.',
+  importance: Importance.high, // 🔥 화면 팝업 노출의 핵심!
+);
+
+final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+
+
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 // 백그라운드 메시지 핸들러 (최상위 함수여야 함)
 @pragma('vm:entry-point')
@@ -14,16 +28,51 @@ Future _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   print("백그라운드 메시지 수신1: ${message.messageId}");
   print("백그라운드 메시지 수신2: ${message.data}");
+
+
 }
 
-final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
 
+  // 1) 비동기 플러그인 초기화
+  WidgetsFlutterBinding.ensureInitialized();
+
+
+  // 2) Firebase 초기화
+  await Firebase.initializeApp();
   // 백그라운드 메시지 수신 등록
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+// 3) 안드로이드 로컬 알림 초기화 설정
+  const AndroidInitializationSettings initializationSettingsAndroid =
+  AndroidInitializationSettings('@mipmap/ic_launcher');
+
+  const InitializationSettings initializationSettings =
+  InitializationSettings(android: initializationSettingsAndroid);
+
+  /*
+  await flutterLocalNotificationsPlugin.initialize(
+      settings: initializationSettings,
+      onDidReceiveNotificationResponse : (NotificationResponse response) {
+
+      }
+  );
+   */
+
+// 4) [핵심 ⭐] 안드로이드 OS에 상단 팝업 채널 생성 및 등록
+  await flutterLocalNotificationsPlugin
+      .resolvePlatformSpecificImplementation<
+      AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
+
+  // 5) iOS/Android 포그라운드 팝업 옵션 활성화
+  await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+    alert: true,
+    badge: true,
+    sound: true,
+  );
+
 
   runApp(const MyApp());
 }
@@ -70,13 +119,19 @@ class _MyAppState extends State {
       _handleMessageLink(message);
     });
 
+
 // 5. "포그라운드(앱 화면이 켜져있을 때)" 알림 수신 처리
+
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       String? link = message.data['link'];
       String title = message.notification?.title ?? '알림';
       String body = message.notification?.body ?? '';
 
+      RemoteNotification? notification = message.notification;
+      AndroidNotification? android = message.notification?.android;
+
       // 포그라운드에서는 SnackBar로 띄우고 버튼을 누르면 링크 이동
+
       if (navigatorKey.currentContext != null) {
         ScaffoldMessenger.of(navigatorKey.currentContext!).showSnackBar(
           SnackBar(
