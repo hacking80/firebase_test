@@ -1,164 +1,251 @@
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 
-// firebase 관련
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_analytics/firebase_analytics.dart';
-import 'firebase_options.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 
-Future<void> main()  async {
-  // Flutter 엔진과 네이티브 플랫폼 간의 통신이 가능하도록 바인딩을 초기화하고 보장하는 역할을 한다.
-  // Flutter 엔진과 플러그인을 사용하기 전에 바인딩을 초기화합니다.
+// 백그라운드 메시지 핸들러 (최상위 함수여야 함)
+@pragma('vm:entry-point')
+Future _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  print("백그라운드 메시지 수신1: ${message.messageId}");
+  print("백그라운드 메시지 수신2: ${message.data}");
+}
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
 
-  // 현재 플랫폼(Android/iOS 등)의 Firebase 설정으로 Firebase를 초기화합니다.
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // 백그라운드 메시지 수신 등록
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-  // Firebase 초기화가 끝난 뒤 Flutter 앱을 실행합니다.
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
-  static final FirebaseAnalytics analytics = FirebaseAnalytics.instance;
-
-  // This widget is the root of your application.
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-
-      title: 'FireBase Analytics test',
-      theme: ThemeData(
-        // 앱의 기본 색상 테마를 생성합니다.
-        //  .fromSeed(...)는 ColorScheme.fromSeed(...)의 축약형이고, .center는 MainAxisAlignment.center의 축약형입니다.
-        //   이 프로젝트가 Dart 3.12.1을 사용하므로 지원되는 문법입니다
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-
-      // 앱이 시작되면 표시할 첫 화면입니다
-      home: const MyHomePage(title: 'FireBase Test Project'),
-    );
-  }
+  State createState() => _MyAppState();
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-
-
-
-  final String title;
+class _MyAppState extends State {
+  String? _fcmToken;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  // 현재 버튼 클릭 횟수
-  int _counter = 0;
-
-  // Firebase Analytics에 사용자 정의 이벤트를 전송합니다.
-  Future<void> _sendAnalyticsEvent() async {
-    // AI 추천방식
-    //await MyApp.analytics.logEvent();
-    await FirebaseAnalytics.instance.logEvent(
-      // Firebase에 기록되는 이벤트 이름
-      name: 'test_button_click_billy2',
-
-      // 이벤트에 함께 저장되는 추가 정보
-      parameters: {
-        'button_name' : 'analytics_test_billy2',
-      },
-    );
+  void initState() {
+    super.initState();
+    _setupFCM();
   }
 
-  void _incrementCounter() {
-    setState(() {
-      /*
-      이 setState 호출은 Flutter 프레임워크에게 이 State(상태)에 변경 사항이 생겼음을 알려주며,
-      변경된 값들을 화면에 반영할 수 있도록 아래의 build 메서드를 다시 실행하게 만듭니다.
-      만약 setState()를 호출하지 않고 _counter 변수의 값만 변경한다면,
-      build 메서드가 다시 호출되지 않으므로 아무런 변화도 일어나지 않는 것처럼 보이게 됩니다
-       */
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      // 값을 증가시키고 build()를 다시 실행해 화면을 갱신합니다
-      _counter++;
+  Future _setupFCM() async {
+    FirebaseMessaging messaging = FirebaseMessaging.instance;
+
+    // 1. 알림 권한 요청
+    NotificationSettings settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    // 2. FCM 디바이스 토큰 출력
+    String? token = await messaging.getToken();
+    print("🔥 앱 FCM 토큰: $token");
+
+    // 3. 앱이 완전히 "종료된 상태"에서 알림을 클릭해 앱을 연 경우 처리
+    RemoteMessage? initialMessage = await messaging.getInitialMessage();
+    if (initialMessage != null) {
+      print("🚀 앱 종료 상태에서 알림을 눌러 앱이 실행되었습니다.");
+      _handleMessageLink(initialMessage);
+    }
+
+    // 4. 앱이 "백그라운드 상태"일 때 알림을 클릭해 앱으로 들어온 경우 처리
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _handleMessageLink(message);
+    });
+
+// 5. "포그라운드(앱 화면이 켜져있을 때)" 알림 수신 처리
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      String? link = message.data['link'];
+      String title = message.notification?.title ?? '알림';
+      String body = message.notification?.body ?? '';
+
+      // 포그라운드에서는 SnackBar로 띄우고 버튼을 누르면 링크 이동
+      if (navigatorKey.currentContext != null) {
+        ScaffoldMessenger.of(navigatorKey.currentContext!).showSnackBar(
+          SnackBar(
+            content: Text('[$title] $body'),
+            duration: const Duration(seconds: 5),
+            action: link != null
+                ? SnackBarAction(
+              label: '열기',
+              onPressed: () => _handleMessageLink(message),
+            )
+                : null,
+          ),
+        );
+      }
     });
   }
 
+  // 전달받은 메시지 안의 link 데이터 처리 공통 함수
+  void _handleMessageLink(RemoteMessage message) {
+    String? link = message.data['link'];
+
+    if (link == null || link.isEmpty) return;
+      print("🔗 FCM에서 수신한 링크: $link");
+
+    // -------------------------------------------------------------
+    // [선택 1] 외부 웹 브라우저(Chrome, Safari 등)로 바로 열기
+    // -------------------------------------------------------------
+      _openExternalBrowser(link);
+
+    // -------------------------------------------------------------
+    // [선택 2] 앱 내부 WebView 화면으로 이동하기 (필요 시 주석 해제)
+    // -------------------------------------------------------------
+    // navigatorKey.currentState?.push(
+    //   MaterialPageRoute(builder: (context) => WebViewPage(url: link)),
+    // );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            ElevatedButton(
-                onPressed: _sendAnalyticsEvent ,
-                child: const Text('Analytics 이벤트 전송'),
-            ),
-          ],
-
+    return MaterialApp(
+      navigatorKey: navigatorKey, // GlobalKey 등록으로 화면 이동에 활용
+      home: Scaffold(
+        appBar: AppBar(title: const Text('FCM Link 테스트')),
+        body: const Center(
+          child: Text('PHP 서버에서 link를 포함하여 푸시를 전송해 보세요.'),
         ),
-
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
+
+
+
+  // 외부 브라우저 호출 함수 (url_launcher)
+  Future<void> _openExternalBrowser(String urlString) async {
+    final Uri uri = Uri.parse(urlString);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication, // 외부 브라우저 모드
+      );
+    } else {
+      print("❌ 해당 URL을 열 수 없습니다: $urlString");
+    }
+  }
+
+
+
+
+/*
+    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+      // 2. FCM 앱 디바이스 토큰 가져오기
+      String? token = await messaging.getToken();
+      setState(() {
+        _fcmToken = token;
+      });
+      print("=========================================");
+      print("🔥 앱 FCM 토큰: $token");
+      print("=========================================");
+
+      // 3. 포그라운드(앱 켜져있을 때) 메시지 수신
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+
+        print('포그라운드 메시지 수신: ${message.notification?.title}');
+
+        // PHP에서 보낸 link 값 추출
+        String? link = message.data['link'];
+        print('전달받은 링크 URL: $link');
+
+        // 예: url_launcher 패키지나 WebView 등을 이용해 링크 이동
+        if (link != null) {
+          // _openUrl(link);
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                '[${message.notification?.title}] ${message.notification?.body}'
+            ),
+          ),
+        );
+      });
+
+
+      // 2. 백그라운드/종료 상태에서 알림을 "클릭해서" 앱이 열렸을 때 처리
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        String? link = message.data['link'];
+        print('알림 클릭으로 앱 열림! 이동할 링크: $link');
+
+        if (link != null) {
+          // 해당 페이지로 화면 이동 (Navigator 또는 WebView)
+        }
+      });
+
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        appBar: AppBar(title: const Text('FCM 앱 푸시 테스트')),
+        body: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: SelectableText(
+            _fcmToken != null
+                ? '🔑 앱 FCM 토큰:\n\n$_fcmToken'
+                : '토큰을 가져오는 중입니다...',
+          ),
+        ),
+      ),
+    );
+  }
+  */
+
+
+
+
+}
+
+// -------------------------------------------------------------
+// [앱 내부 웹뷰 화면 클래스 (webview_flutter)]
+// -------------------------------------------------------------
+class WebViewPage extends StatefulWidget {
+  final String url;
+  const WebViewPage({super.key, required this.url});
+
+  @override
+  State<WebViewPage> createState() => _WebViewPageState();
+}
+
+class _WebViewPageState extends State<WebViewPage> {
+  late final WebViewController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('앱 내 웹뷰'),
+      ),
+      body: WebViewWidget(controller: _controller),
+    );
+  }
+
 }
