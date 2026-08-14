@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.firebase_test"
+    namespace = "com.billy.firebasetest"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.firebase_test"
+        applicationId = "com.billy.firebasetest"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -52,4 +52,5 @@ flutter {
 // 2. 디슈가링 지원 라이브러리 의존성 추가
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+
 }

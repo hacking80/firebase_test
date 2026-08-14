@@ -41,6 +41,10 @@ dependencies:
   url_launcher: ^6.3.2
   webview_flutter: ^4.14.1
   flutter_local_notifications: ^22.0.0
+  change_app_package_name: ^1.5.0
+  firebase_remote_config: ^6.5.6
+  in_app_update: ^5.0.0
+  package_info_plus: ^10.2.1
 
   #gtm: ^1.0.2
 
@@ -57,6 +61,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

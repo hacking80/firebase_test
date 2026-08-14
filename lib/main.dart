@@ -1,11 +1,13 @@
-
 import 'package:flutter/material.dart';
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+// [업데이트] 관련
+import 'firebase_options.dart';
+import 'update_service.dart';
 
 // 1. 안드로이드 알림 채널 객체 생성 (중요도: High)
 const AndroidNotificationChannel channel = AndroidNotificationChannel(
@@ -15,9 +17,8 @@ const AndroidNotificationChannel channel = AndroidNotificationChannel(
   importance: Importance.high, // 🔥 화면 팝업 노출의 핵심!
 );
 
-final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
-
-
+final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+    FlutterLocalNotificationsPlugin();
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -27,28 +28,28 @@ Future _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   print("백그라운드 메시지 수신1: ${message.messageId}");
   print("백그라운드 메시지 수신2: ${message.data}");
-
-
 }
 
-
 void main() async {
-
   // 1) 비동기 플러그인 초기화
   WidgetsFlutterBinding.ensureInitialized();
 
-
   // 2) Firebase 초기화
-  await Firebase.initializeApp();
+  // await Firebase.initializeApp();
+
+  // [업데이트] 관련
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
   // 백그라운드 메시지 수신 등록
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-// 3) 안드로이드 로컬 알림 초기화 설정
+  // 3) 안드로이드 로컬 알림 초기화 설정
   const AndroidInitializationSettings initializationSettingsAndroid =
-  AndroidInitializationSettings('@mipmap/ic_launcher');
+      AndroidInitializationSettings('@mipmap/ic_launcher');
 
-  const InitializationSettings initializationSettings =
-  InitializationSettings(android: initializationSettingsAndroid);
+  const InitializationSettings initializationSettings = InitializationSettings(
+    android: initializationSettingsAndroid,
+  );
 
   /*
   await flutterLocalNotificationsPlugin.initialize(
@@ -59,10 +60,11 @@ void main() async {
   );
    */
 
-// 4) [핵심 ⭐] 안드로이드 OS에 상단 팝업 채널 생성 및 등록
+  // 4) [핵심 ⭐] 안드로이드 OS에 상단 팝업 채널 생성 및 등록
   await flutterLocalNotificationsPlugin
       .resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>()
+        AndroidFlutterLocalNotificationsPlugin
+      >()
       ?.createNotificationChannel(channel);
 
   // 5) iOS/Android 포그라운드 팝업 옵션 활성화
@@ -71,7 +73,6 @@ void main() async {
     badge: true,
     sound: true,
   );
-
 
   runApp(const MyApp());
 }
@@ -86,10 +87,28 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State {
   String? _fcmToken;
 
+  // [업데이트]관련
+  final AppUpdateService _updateService = AppUpdateService();
+
   @override
   void initState() {
     super.initState();
+
     _setupFCM();
+
+    // [업데이트] 첫 화면이 그려진 다음 업데이트를 확인합니다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForUpdate();
+    });
+  }
+
+  // [업데이트] 관련
+  Future<void> _checkForUpdate() async {
+    debugPrint("[LOG]_checkForUpdate");
+
+    final appContext = navigatorKey.currentContext;
+    if (!mounted || appContext == null) return;
+    await _updateService.checkAndShowDialog(appContext);
   }
 
   Future _setupFCM() async {
@@ -122,8 +141,7 @@ class _MyAppState extends State {
       _handleMessageLink(message);
     });
 
-
-// 5. "포그라운드(앱 화면이 켜져있을 때)" 알림 수신 처리
+    // 5. "포그라운드(앱 화면이 켜져있을 때)" 알림 수신 처리
 
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       String? link = message.data['link'];
@@ -142,9 +160,9 @@ class _MyAppState extends State {
             duration: const Duration(seconds: 5),
             action: link != null
                 ? SnackBarAction(
-              label: '열기',
-              onPressed: () => _handleMessageLink(message),
-            )
+                    label: '열기',
+                    onPressed: () => _handleMessageLink(message),
+                  )
                 : null,
           ),
         );
@@ -157,12 +175,12 @@ class _MyAppState extends State {
     String? link = message.data['link'];
 
     if (link == null || link.isEmpty) return;
-      print("🔗 FCM에서 수신한 링크: $link");
+    print("🔗 FCM에서 수신한 링크: $link");
 
     // -------------------------------------------------------------
     // [선택 1] 외부 웹 브라우저(Chrome, Safari 등)로 바로 열기
     // -------------------------------------------------------------
-      _openExternalBrowser(link);
+    _openExternalBrowser(link);
 
     // -------------------------------------------------------------
     // [선택 2] 앱 내부 WebView 화면으로 이동하기 (필요 시 주석 해제)
@@ -179,7 +197,24 @@ class _MyAppState extends State {
       home: Scaffold(
         appBar: AppBar(title: const Text('FCM Link 테스트')),
         body: Center(
-          //child: Text('PHP 서버에서 link를 포함하여 푸시를 전송해 보세요.'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(
+                _fcmToken != null ? '$_fcmToken' : '토큰을 가져오는 중입니다...',
+                style: const TextStyle(fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+              const Text('앱이 정상적으로 실행되었습니다.'),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _checkForUpdate,
+                child: Text('업데이트 다시 확인'),
+              ),
+            ],
+          ),
+
+          /*
           child: SelectableText(
             _fcmToken != null
                 ? '$_fcmToken'
@@ -187,12 +222,26 @@ class _MyAppState extends State {
             style: const TextStyle(fontSize: 18),
             textAlign: TextAlign.center,
           ),
+
+           */
         ),
       ),
     );
   }
 
-
+  /*
+  child: Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+  const Text('앱이 정상적으로 실행되었습니다.'),
+  const SizedBox(height: 16),
+  FilledButton(
+  onPressed: _checkForUpdate,
+  child: const Text('업데이트 다시 확인'),
+  ),
+  ],
+  ),
+  */
 
   // 외부 브라우저 호출 함수 (url_launcher)
   Future<void> _openExternalBrowser(String urlString) async {
@@ -207,10 +256,7 @@ class _MyAppState extends State {
     }
   }
 
-
-
-
-/*
+  /*
     if (settings.authorizationStatus == AuthorizationStatus.authorized) {
       // 2. FCM 앱 디바이스 토큰 가져오기
       String? token = await messaging.getToken();
@@ -275,10 +321,6 @@ class _MyAppState extends State {
     );
   }
   */
-
-
-
-
 }
 
 // -------------------------------------------------------------
@@ -306,11 +348,8 @@ class _WebViewPageState extends State<WebViewPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('앱 내 웹뷰'),
-      ),
+      appBar: AppBar(title: const Text('앱 내 웹뷰')),
       body: WebViewWidget(controller: _controller),
     );
   }
-
 }

@@ -7,6 +7,25 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:594591754949:android:31303d0389c1d718f45eac",
+        "android_client_info": {
+          "package_name": "com.billy.firebasetest"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDV1skakgcvT7jMMxpNzxnxErhO1djIEWs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:594591754949:android:9bb595e9f3f39e8bf45eac",
         "android_client_info": {
           "package_name": "com.example.firebase_test"

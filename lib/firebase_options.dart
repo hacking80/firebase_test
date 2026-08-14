@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDV1skakgcvT7jMMxpNzxnxErhO1djIEWs',
-    appId: '1:594591754949:android:9bb595e9f3f39e8bf45eac',
+    appId: '1:594591754949:android:31303d0389c1d718f45eac',
     messagingSenderId: '594591754949',
     projectId: 'flutter-firebase-test-533f8',
     storageBucket: 'flutter-firebase-test-533f8.firebasestorage.app',
