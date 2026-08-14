@@ -107,6 +107,10 @@ class _MyAppState extends State {
     String? token = await messaging.getToken();
     print("🔥 앱 FCM 토큰: $token");
 
+    setState(() {
+      _fcmToken = token;
+    });
+
     // 3. 앱이 완전히 "종료된 상태"에서 알림을 클릭해 앱을 연 경우 처리
     RemoteMessage? initialMessage = await messaging.getInitialMessage();
     if (initialMessage != null) {
@@ -175,8 +179,15 @@ class _MyAppState extends State {
       navigatorKey: navigatorKey, // GlobalKey 등록으로 화면 이동에 활용
       home: Scaffold(
         appBar: AppBar(title: const Text('FCM Link 테스트')),
-        body: const Center(
-          child: Text('PHP 서버에서 link를 포함하여 푸시를 전송해 보세요.'),
+        body: Center(
+          //child: Text('PHP 서버에서 link를 포함하여 푸시를 전송해 보세요.'),
+          child: SelectableText(
+            _fcmToken != null
+                ? '$_fcmToken'
+                : '토큰을 가져오는 중입니다...',
+            style: const TextStyle(fontSize: 18),
+            textAlign: TextAlign.center,
+          ),
         ),
       ),
     );
