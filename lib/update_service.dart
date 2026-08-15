@@ -75,7 +75,7 @@ class AppUpdateService {
 
     debugPrint("[LOG_remoteConfig]= $remoteConfig");
 
-    print(FirebaseRemoteConfig.instance.getAll().map((k, v) => MapEntry(k, v.asString())));
+
 
     // Firebase에 연결할 수 없는 경우에도 앱이 정상 실행되도록 기본값을 둡니다.
     await remoteConfig.setDefaults({
@@ -102,6 +102,7 @@ class AppUpdateService {
       // 네트워크 오류가 나면 마지막 활성 값 또는 위 기본값을 사용합니다.
       debugPrint('Remote Config 가져오기 실패: $error');
     }
+    print(FirebaseRemoteConfig.instance.getAll().map((k, v) => MapEntry(k, v.asString())));
 
     final enabled = remoteConfig.getBool('android_update_enabled');
     final latestVersion = remoteConfig
