@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'package:package_info_plus/package_info_plus.dart';
+
 // [업데이트] 관련
 import 'firebase_options.dart';
 import 'update_service.dart';
@@ -86,15 +88,22 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State {
   String? _fcmToken;
+  String? _appVersion = 'Loading....';
+  String? _buildNumber = '';
 
   // [업데이트]관련
   final AppUpdateService _updateService = AppUpdateService();
+
+
 
   @override
   void initState() {
     super.initState();
 
     _setupFCM();
+
+    // 앱 버전관련 가져오기.
+    getAppVersion();
 
     // [업데이트] 첫 화면이 그려진 다음 업데이트를 확인합니다.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -190,12 +199,33 @@ class _MyAppState extends State {
     // );
   }
 
+  Future<void> getAppVersion() async {
+    PackageInfo packageInfo = await PackageInfo.fromPlatform();
+
+    String appName = packageInfo.appName;
+    String packageName = packageInfo.packageName;
+    String version = packageInfo.version; // pubspec.yaml의 version (예: 1.0.0)
+    String buildNumber = packageInfo.buildNumber; // 빌드 번호 (예: 1)
+
+    debugPrint('VersionName: $version');
+    debugPrint('buildNumber: $buildNumber');
+
+    //
+    setState(() {
+      _appVersion = version;
+      _buildNumber = buildNumber;
+    });
+
+  }
+
+
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey, // GlobalKey 등록으로 화면 이동에 활용
       home: Scaffold(
-        appBar: AppBar(title: const Text('FCM Link 테스트')),
+        appBar: AppBar(title: const Text('BILLY FCM Link ')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -204,6 +234,14 @@ class _MyAppState extends State {
                 _fcmToken != null ? '$_fcmToken' : '토큰을 가져오는 중입니다...',
                 style: const TextStyle(fontSize: 18),
                 textAlign: TextAlign.center,
+              ),
+              Text(
+                '버전 : $_appVersion',
+                style: const TextStyle(fontSize: 20),
+              ),
+              Text(
+                '빌드번호 : $_buildNumber',
+                style: const TextStyle(fontSize: 16, color: Colors.grey),
               ),
               const Text('앱이 정상적으로 실행되었습니다.'),
               const SizedBox(height: 16),
