@@ -28,8 +28,8 @@ class UpdateDecision {
 }
 
 class AppUpdateService {
-  // 로컬에서 Play 업데이트 UI를 시험하기 위한 값입니다.
-  // flutter run --dart-define=SIMULATE_UPDATE=true ... 로 활성화합니다.
+  // 로컬에서도 업데이트 UI를 확인할 수 있게 하는 테스트 옵션입니다.
+  // flutter run --dart-define=SIMULATE_UPDATE=true
   static const bool _simulateUpdate = bool.fromEnvironment(
     'SIMULATE_UPDATE',
     defaultValue: false,
@@ -47,6 +47,7 @@ class AppUpdateService {
   );
 
   bool _dialogIsOpen = false;
+  bool _flexibleUpdateInProgress = false;
 
   Future<UpdateDecision> _getDecision() async {
     final packageInfo = await PackageInfo.fromPlatform();
@@ -58,26 +59,19 @@ class AppUpdateService {
       final current = _simulatedCurrentVersion.isEmpty
           ? packageInfo.version
           : _simulatedCurrentVersion;
-
       return UpdateDecision(
         type: _simulateForceUpdate ? UpdateType.forced : UpdateType.optional,
         currentVersion: current,
         latestVersion: _simulatedLatestVersion,
         message: _simulateForceUpdate
             ? '계속 사용하려면 최신 버전으로 업데이트해야 합니다.'
-            : '새 버전이 준비되었습니다. 지금 업데이트하시겠습니까?',
+            : '새 버전이 준비되었습니다.',
         storeUrl: defaultStoreUrl,
         simulated: true,
       );
     }
 
     final remoteConfig = FirebaseRemoteConfig.instance;
-
-    debugPrint("[LOG_remoteConfig]= $remoteConfig");
-
-
-
-    // Firebase에 연결할 수 없는 경우에도 앱이 정상 실행되도록 기본값을 둡니다.
     await remoteConfig.setDefaults({
       'android_update_enabled': true,
       'android_latest_version': packageInfo.version,
@@ -85,11 +79,9 @@ class AppUpdateService {
       'android_update_message': '새 버전이 준비되었습니다.',
       'android_store_url': defaultStoreUrl,
     });
-
     await remoteConfig.setConfigSettings(
       RemoteConfigSettings(
         fetchTimeout: const Duration(seconds: 10),
-        // 개발 중에는 자주 가져오고, 출시 앱은 서버 부하를 줄입니다.
         minimumFetchInterval: kDebugMode
             ? const Duration(minutes: 5)
             : const Duration(hours: 1),
@@ -99,10 +91,9 @@ class AppUpdateService {
     try {
       await remoteConfig.fetchAndActivate();
     } catch (error) {
-      // 네트워크 오류가 나면 마지막 활성 값 또는 위 기본값을 사용합니다.
+      // 네트워크 오류일 때는 마지막 활성 값 또는 위 기본값을 사용합니다.
       debugPrint('Remote Config 가져오기 실패: $error');
     }
-    print(FirebaseRemoteConfig.instance.getAll().map((k, v) => MapEntry(k, v.asString())));
 
     final enabled = remoteConfig.getBool('android_update_enabled');
     final latestVersion = remoteConfig
@@ -111,15 +102,14 @@ class AppUpdateService {
     final minimumVersion = remoteConfig
         .getString('android_minimum_version')
         .trim();
-    final message = remoteConfig.getString('android_update_message').trim();
+    final configuredMessage = remoteConfig
+        .getString('android_update_message')
+        .trim();
     final configuredStoreUrl = remoteConfig
         .getString('android_store_url')
         .trim();
-    final storeUrl = configuredStoreUrl.isEmpty
-        ? defaultStoreUrl
-        : configuredStoreUrl;
 
-    UpdateType type = UpdateType.none;
+    var type = UpdateType.none;
     if (enabled && _compareVersions(packageInfo.version, minimumVersion) < 0) {
       type = UpdateType.forced;
     } else if (enabled &&
@@ -131,20 +121,25 @@ class AppUpdateService {
       type: type,
       currentVersion: packageInfo.version,
       latestVersion: latestVersion,
-      message: message.isEmpty ? '새 버전이 준비되었습니다.' : message,
-      storeUrl: storeUrl,
+      message: configuredMessage.isEmpty
+          ? '새 버전이 준비되었습니다.'
+          : configuredMessage,
+      storeUrl: configuredStoreUrl.isEmpty
+          ? defaultStoreUrl
+          : configuredStoreUrl,
       simulated: false,
     );
   }
 
   Future<void> checkAndShowDialog(BuildContext context) async {
-    if (_dialogIsOpen || !Platform.isAndroid) return;
+    if (_dialogIsOpen || _flexibleUpdateInProgress || !Platform.isAndroid) {
+      return;
+    }
 
     late final UpdateDecision decision;
     try {
       decision = await _getDecision();
     } catch (error) {
-      // 업데이트 확인 문제 때문에 앱의 나머지 기능까지 막지 않습니다.
       debugPrint('업데이트 정책 확인 실패: $error');
       return;
     }
@@ -152,78 +147,111 @@ class AppUpdateService {
 
     _dialogIsOpen = true;
     final forced = decision.type == UpdateType.forced;
+    final messenger = ScaffoldMessenger.of(context);
 
     await showDialog<void>(
       context: context,
       barrierDismissible: !forced,
-      builder: (dialogContext) {
-        return PopScope(
-          canPop: !forced,
-          child: AlertDialog(
-            title: Text(forced ? '필수 업데이트' : '업데이트 안내'),
-            content: Text(
-              '${decision.message}\n\n'
-              '현재 버전: ${decision.currentVersion}\n'
-              '최신 버전: ${decision.latestVersion}',
-            ),
-            actions: [
-              if (!forced)
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('나중에'),
-                ),
-              FilledButton(
-                onPressed: () async {
-                  if (decision.simulated) {
-                    Navigator.of(dialogContext).pop();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('로컬 시뮬레이션이므로 실제 설치는 하지 않습니다.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-
-                  await _startRealUpdate(
-                    storeUrl: decision.storeUrl,
-                    forced: forced,
-                  );
-                },
-                child: const Text('업데이트'),
-              ),
-            ],
+      builder: (dialogContext) => PopScope(
+        canPop: !forced,
+        child: AlertDialog(
+          title: Text(forced ? '필수 업데이트' : '업데이트 안내'),
+          content: Text(
+            '${decision.message}\n\n'
+            '현재 버전: ${decision.currentVersion}\n'
+            '최신 버전: ${decision.latestVersion}',
           ),
-        );
-      },
+          actions: [
+            if (!forced)
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('나중에'),
+              ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                if (decision.simulated) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('테스트 모드: 백그라운드 업데이트를 시작했습니다.'),
+                    ),
+                  );
+                  return;
+                }
+                _startRealUpdate(
+                  messenger: messenger,
+                  storeUrl: decision.storeUrl,
+                  forced: forced,
+                );
+              },
+              child: const Text('업데이트'),
+            ),
+          ],
+        ),
+      ),
     );
 
     _dialogIsOpen = false;
   }
 
   Future<void> _startRealUpdate({
+    required ScaffoldMessengerState messenger,
     required String storeUrl,
     required bool forced,
   }) async {
     try {
       final info = await InAppUpdate.checkForUpdate();
-
-      if (info.updateAvailability == UpdateAvailability.updateAvailable) {
-        if (forced) {
-          await InAppUpdate.performImmediateUpdate();
-        } else {
-          await InAppUpdate.startFlexibleUpdate();
-          await InAppUpdate.completeFlexibleUpdate();
-        }
+      if (info.updateAvailability != UpdateAvailability.updateAvailable) {
+        _showMessage(messenger, '현재 설치 가능한 업데이트가 없습니다.');
         return;
       }
-    } catch (error) {
-      // Play 설치본이 아니거나 API를 사용할 수 없으면 스토어로 이동합니다.
-      debugPrint('Google Play 앱 내 업데이트 실패: $error');
-    }
 
-    await _openPlayStore(storeUrl);
+      if (forced) {
+        await InAppUpdate.performImmediateUpdate();
+        return;
+      }
+
+      _flexibleUpdateInProgress = true;
+      _showMessage(messenger, '업데이트를 백그라운드에서 다운로드합니다. 앱을 계속 사용할 수 있습니다.');
+
+      final result = await InAppUpdate.startFlexibleUpdate();
+      if (result != AppUpdateResult.success) {
+        _showMessage(messenger, '업데이트 다운로드를 완료하지 못했습니다. 다시 시도해 주세요.');
+        return;
+      }
+
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('업데이트 다운로드가 완료되었습니다.'),
+            duration: const Duration(days: 1),
+            action: SnackBarAction(
+              label: '재시작하여 적용',
+              onPressed: () async {
+                try {
+                  await InAppUpdate.completeFlexibleUpdate();
+                } catch (error) {
+                  debugPrint('유연한 업데이트 적용 실패: $error');
+                  _showMessage(messenger, '업데이트 적용에 실패했습니다. 다시 시도해 주세요.');
+                }
+              },
+            ),
+          ),
+        );
+    } catch (error) {
+      debugPrint('Google Play 인앱 업데이트 실패: $error');
+      _showMessage(messenger, '인앱 업데이트를 사용할 수 없어 Google Play를 엽니다.');
+      await _openPlayStore(storeUrl);
+    } finally {
+      _flexibleUpdateInProgress = false;
+    }
+  }
+
+  void _showMessage(ScaffoldMessengerState messenger, String message) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openPlayStore(String storeUrl) async {
@@ -233,24 +261,23 @@ class AppUpdateService {
     }
   }
 
-  // 1.10.2, 1.2.0+15 같은 버전을 숫자 단위로 비교합니다.
-  // 반환값: left < right이면 음수, 같으면 0, left > right이면 양수입니다.
   int _compareVersions(String left, String right) {
     List<int> parts(String value) {
       final clean = value.split('+').first.split('-').first;
-      return clean.split('.').map((part) => int.tryParse(part) ?? 0).toList();
+      return clean
+          .split('.')
+          .map((part) => int.tryParse(part) ?? 0)
+          .toList();
     }
 
     final a = parts(left);
     final b = parts(right);
     final length = a.length > b.length ? a.length : b.length;
-
     for (var index = 0; index < length; index++) {
       final aPart = index < a.length ? a[index] : 0;
       final bPart = index < b.length ? b[index] : 0;
       if (aPart != bPart) return aPart.compareTo(bPart);
     }
-
     return 0;
   }
 }

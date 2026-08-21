@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'package:package_info_plus/package_info_plus.dart';
+
 // [업데이트] 관련
 import 'firebase_options.dart';
 import 'update_service.dart';
@@ -30,9 +32,13 @@ Future _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   print("백그라운드 메시지 수신2: ${message.data}");
 }
 
+
+
 void main() async {
   // 1) 비동기 플러그인 초기화
   WidgetsFlutterBinding.ensureInitialized();
+
+//  final packageInfo = await PackageInfo.fromPlatform();
 
   // 2) Firebase 초기화
   // await Firebase.initializeApp();
@@ -87,8 +93,12 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State {
   String? _fcmToken;
 
+
+
   // [업데이트]관련
   final AppUpdateService _updateService = AppUpdateService();
+
+
 
   @override
   void initState() {
@@ -100,11 +110,17 @@ class _MyAppState extends State {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkForUpdate();
     });
+
   }
+
+
 
   // [업데이트] 관련
   Future<void> _checkForUpdate() async {
     debugPrint("[LOG]_checkForUpdate");
+
+
+
 
     final appContext = navigatorKey.currentContext;
     if (!mounted || appContext == null) return;
@@ -127,6 +143,8 @@ class _MyAppState extends State {
 
     setState(() {
       _fcmToken = token;
+
+
     });
 
     // 3. 앱이 완전히 "종료된 상태"에서 알림을 클릭해 앱을 연 경우 처리
@@ -195,7 +213,11 @@ class _MyAppState extends State {
     return MaterialApp(
       navigatorKey: navigatorKey, // GlobalKey 등록으로 화면 이동에 활용
       home: Scaffold(
-        appBar: AppBar(title: const Text('FCM Link 테스트')),
+        backgroundColor: Color(0xFFddcbf5),
+        appBar: AppBar(
+            backgroundColor: Color(0xFFf0c39c),
+            title: const Text('FCM Link 테스트  1.1.0+3')
+        ),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -205,7 +227,9 @@ class _MyAppState extends State {
                 style: const TextStyle(fontSize: 18),
                 textAlign: TextAlign.center,
               ),
-              const Text('앱이 정상적으로 실행되었습니다.'),
+              const Text('V1.0.0'),
+              const SizedBox(height: 16),
+              const Text('앱이 정상적으로 실행되었습니다. 1.1.0+3'),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _checkForUpdate,

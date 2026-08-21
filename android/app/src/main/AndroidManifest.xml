@@ -5,7 +5,7 @@
     <application
         android:label="firebase_test"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/launcher_icon">
         <!-- FCM 기본 알림 채널 및 중요도(헤드업 팝업) 설정 -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
