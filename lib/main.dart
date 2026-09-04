@@ -225,7 +225,7 @@ class _MyAppState extends State {
     return MaterialApp(
       navigatorKey: navigatorKey, // GlobalKey 등록으로 화면 이동에 활용
       home: Scaffold(
-        appBar: AppBar(title: const Text('BILLY FCM Link ')),
+        appBar: AppBar(title: const Text('BILLY FCM Link-shorebird-01 ')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -236,14 +236,14 @@ class _MyAppState extends State {
                 textAlign: TextAlign.center,
               ),
               Text(
-                '버전 : $_appVersion',
+                '버전_shore : $_appVersion',
                 style: const TextStyle(fontSize: 20),
               ),
               Text(
                 '빌드번호 : $_buildNumber',
                 style: const TextStyle(fontSize: 16, color: Colors.grey),
               ),
-              const Text('앱이 정상적으로 실행되었습니다.'),
+              const Text('앱이 정상적으로 실행되었습니다.! shoreVersion01'),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _checkForUpdate,
@@ -283,6 +283,13 @@ class _MyAppState extends State {
 
   // 외부 브라우저 호출 함수 (url_launcher)
   Future<void> _openExternalBrowser(String urlString) async {
+
+    try{
+
+    } catch(e) {
+
+    }
+
     final Uri uri = Uri.parse(urlString);
     if (await canLaunchUrl(uri)) {
       await launchUrl(
