@@ -11,6 +11,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'firebase_options.dart';
 import 'update_service.dart';
 
+// [20260908] KAKAO
+import 'services/kakao_ad_service.dart';
+
+
+
 // 1. 안드로이드 알림 채널 객체 생성 (중요도: High)
 const AndroidNotificationChannel channel = AndroidNotificationChannel(
   'high_importance_channel', // AndroidManifest.xml의 default_notification_channel_id와 일치해야 함
@@ -75,6 +80,10 @@ void main() async {
     badge: true,
     sound: true,
   );
+
+
+  // KAKAO 발급받은 Track ID 입력
+  await KakaoPixelService.init('7022329163200051099');
 
   runApp(const MyApp());
 }

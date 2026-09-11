@@ -77,4 +77,7 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
+    //  [20260908]Kakao SDK
+    implementation("com.kakao.ad:tracker:0.3.5") // 최신 카카오 광고 트래커 SDK
+    implementation("com.google.android.gms:play-services-ads-identifier:18.0.1") // ADID 수집용
 }
